@@ -13,6 +13,7 @@
   "dependencies": {
     "@repo/auth": "workspace:*",
     "@repo/database": "workspace:*",
+    "@repo/storage-core": "workspace:*",
     "@repo/storage-fs": "workspace:*",
     "@repo/ui": "workspace:*",
     "@repo/validation": "workspace:*",

@@ -66,6 +66,9 @@ importers:
       '@repo/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@repo/storage-core':
+        specifier: workspace:*
+        version: link:../../packages/storage-core
       '@repo/storage-fs':
         specifier: workspace:*
         version: link:../../packages/storage-fs

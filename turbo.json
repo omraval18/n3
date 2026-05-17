@@ -1,7 +1,13 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
-  "globalEnv": ["NODE_ENV", "POSTGRES_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL"],
+  "globalEnv": [
+    "NODE_ENV",
+    "POSTGRES_URL",
+    "BETTER_AUTH_SECRET",
+    "BETTER_AUTH_URL",
+    "N3_STORAGE_ROOT"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
