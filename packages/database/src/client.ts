@@ -1,5 +1,21 @@
+import { config as loadDotenv } from "dotenv";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "./generated/client/client.js";
+import { PrismaClient } from "@prisma/client";
+
+const moduleDirname = dirname(fileURLToPath(import.meta.url));
+
+for (const path of [
+  resolve(process.cwd(), ".env"),
+  resolve(process.cwd(), "../../.env"),
+  resolve(moduleDirname, "../../.env")
+]) {
+  loadDotenv({
+    path,
+    override: false
+  });
+}
 
 const globalForPrisma = globalThis as typeof globalThis & {
   prisma?: PrismaClient;
