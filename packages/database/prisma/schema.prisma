@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BucketVisibility {
+  PRIVATE
+}
+
+enum ApiKeyEnvironment {
+  LIVE
+  TEST
+}
+
+enum StorageBackend {
+  FILESYSTEM
+  MINIO
+}
+
+enum ActorType {
+  USER
+  API_KEY
+  SYSTEM
+}
+
+enum ObjectEventType {
+  OBJECT_CREATED
+  OBJECT_UPDATED
+  OBJECT_DELETED
+  OBJECT_METADATA_UPDATED
+  API_KEY_CREATED
+  API_KEY_REVOKED
+}
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sessions      Session[]
+  accounts      Account[]
+  projects      Project[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@unique([providerId, accountId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+model Project {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerUserId String   @map("owner_user_id") @db.Uuid
+  slug        String
+  name        String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+  owner       User     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  apiKeys     ApiKey[]
+  buckets     Bucket[]
+  objectEvents ObjectEvent[]
+
+  @@unique([ownerUserId, slug])
+  @@index([ownerUserId])
+  @@map("projects")
+}
+
+model ApiKey {
+  id              String            @id @default(uuid()) @db.Uuid
+  projectId       String            @map("project_id") @db.Uuid
+  name            String
+  environment     ApiKeyEnvironment @default(LIVE)
+  accessKeyId     String            @unique @map("access_key_id")
+  secretKeyHash   String            @map("secret_key_hash")
+  secretKeyPrefix String            @map("secret_key_prefix")
+  scopes          Json
+  lastUsedAt      DateTime?         @map("last_used_at") @db.Timestamptz(6)
+  expiresAt       DateTime?         @map("expires_at") @db.Timestamptz(6)
+  revokedAt       DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  project         Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("api_keys")
+}
+
+model Bucket {
+  id          String           @id @default(uuid()) @db.Uuid
+  projectId   String           @map("project_id") @db.Uuid
+  name        String
+  region      String           @default("local")
+  visibility  BucketVisibility @default(PRIVATE)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  objects     StorageObject[]
+  objectEvents ObjectEvent[]
+
+  @@unique([projectId, name])
+  @@index([projectId])
+  @@map("buckets")
+}
+
+model StorageObject {
+  id               String          @id @default(uuid()) @db.Uuid
+  bucketId         String          @map("bucket_id") @db.Uuid
+  key              String
+  currentVersionId String?         @unique @map("current_version_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt        DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  bucket           Bucket          @relation(fields: [bucketId], references: [id], onDelete: Cascade)
+  currentVersion   ObjectVersion?  @relation("CurrentObjectVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  versions         ObjectVersion[] @relation("ObjectVersions")
+  objectEvents     ObjectEvent[]
+
+  @@unique([bucketId, key])
+  @@index([bucketId, key])
+  @@map("objects")
+}
+
+model ObjectVersion {
+  id             String         @id @default(uuid()) @db.Uuid
+  objectId       String         @map("object_id") @db.Uuid
+  storageBackend StorageBackend @map("storage_backend")
+  storageKey     String         @map("storage_key")
+  etag           String
+  contentType    String         @map("content_type")
+  contentLength  BigInt         @map("content_length")
+  checksumSha256 String?        @map("checksum_sha256")
+  metadata       Json
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  object         StorageObject  @relation("ObjectVersions", fields: [objectId], references: [id], onDelete: Cascade)
+  currentOf      StorageObject? @relation("CurrentObjectVersion")
+
+  @@index([objectId, createdAt(sort: Desc)])
+  @@map("object_versions")
+}
+
+model ObjectEvent {
+  id        String          @id @default(uuid()) @db.Uuid
+  projectId String          @map("project_id") @db.Uuid
+  bucketId  String?         @map("bucket_id") @db.Uuid
+  objectId  String?         @map("object_id") @db.Uuid
+  actorType ActorType       @map("actor_type")
+  actorId   String?         @map("actor_id")
+  eventType ObjectEventType @map("event_type")
+  details   Json?
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  project   Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  bucket    Bucket?         @relation(fields: [bucketId], references: [id], onDelete: SetNull)
+  object    StorageObject?  @relation(fields: [objectId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@map("object_events")
+}
