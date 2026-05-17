@@ -12,7 +12,10 @@
   },
   "dependencies": {
     "@repo/auth": "workspace:*",
+    "@repo/database": "workspace:*",
+    "@repo/storage-fs": "workspace:*",
     "@repo/ui": "workspace:*",
+    "@repo/validation": "workspace:*",
     "better-auth": "^1.6.11",
     "next": "16.2.0",
     "react": "^19.2.0",
