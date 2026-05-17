@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { N3ApiError, N3Client } from "../src";
+import { N3Client } from "../src";
 
 describe("N3Client", () => {
   it("sends machine-auth headers and JSON payloads for bucket creation", async () => {
