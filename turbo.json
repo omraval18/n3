@@ -10,13 +10,15 @@
     "N3_AUTH_TRUSTED_ORIGINS",
     "VERCEL_ENV",
     "N3_STORAGE_ROOT",
-    "N3_MAX_OBJECT_SIZE_BYTES"
+    "N3_MAX_OBJECT_SIZE_BYTES",
+    "PUBLIC_API_UPSTREAM",
+    "PORT"
   ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next/**", "!.next/cache/**"]
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "lint": {
       "dependsOn": ["^lint"]
