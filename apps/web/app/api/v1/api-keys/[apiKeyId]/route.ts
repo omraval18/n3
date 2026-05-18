@@ -17,7 +17,11 @@ export async function DELETE(
   }
 
   const { apiKeyId } = await context.params;
-  const result = await revokeApiKey(sessionContext.project.id, apiKeyId);
+  const result = await revokeApiKey({
+    projectId: sessionContext.project.id,
+    apiKeyId,
+    actorUserId: sessionContext.user.id
+  });
 
   if (result.count === 0) {
     return jsonError(

@@ -43,20 +43,39 @@ export async function createApiKey(input: {
   projectId: string;
   name: string;
   scopes?: ApiKeyScope[];
+  actorUserId?: string;
 }) {
   const accessKeyId = createAccessKeyId();
   const secretAccessKey = createSecretAccessKey();
   const secretKeyHash = hashSecret(secretAccessKey);
 
-  const apiKey = await prisma.apiKey.create({
-    data: {
-      projectId: input.projectId,
-      name: input.name,
-      accessKeyId,
-      secretKeyHash,
-      secretKeyPrefix: secretAccessKey.slice(0, 8),
-      scopes: input.scopes ?? [...defaultScopes]
-    }
+  const apiKey = await prisma.$transaction(async (tx) => {
+    const created = await tx.apiKey.create({
+      data: {
+        projectId: input.projectId,
+        name: input.name,
+        accessKeyId,
+        secretKeyHash,
+        secretKeyPrefix: secretAccessKey.slice(0, 8),
+        scopes: input.scopes ?? [...defaultScopes]
+      }
+    });
+
+    await tx.objectEvent.create({
+      data: {
+        projectId: input.projectId,
+        actorType: "USER",
+        actorId: input.actorUserId,
+        eventType: "API_KEY_CREATED",
+        details: {
+          apiKeyId: created.id,
+          accessKeyId: created.accessKeyId,
+          name: created.name
+        }
+      }
+    });
+
+    return created;
   });
 
   return {
@@ -76,16 +95,38 @@ export async function listApiKeys(projectId: string) {
   });
 }
 
-export async function revokeApiKey(projectId: string, apiKeyId: string) {
-  return prisma.apiKey.updateMany({
-    where: {
-      id: apiKeyId,
-      projectId,
-      revokedAt: null
-    },
-    data: {
-      revokedAt: new Date()
+export async function revokeApiKey(input: {
+  projectId: string;
+  apiKeyId: string;
+  actorUserId?: string;
+}) {
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.apiKey.updateMany({
+      where: {
+        id: input.apiKeyId,
+        projectId: input.projectId,
+        revokedAt: null
+      },
+      data: {
+        revokedAt: new Date()
+      }
+    });
+
+    if (result.count > 0) {
+      await tx.objectEvent.create({
+        data: {
+          projectId: input.projectId,
+          actorType: "USER",
+          actorId: input.actorUserId,
+          eventType: "API_KEY_REVOKED",
+          details: {
+            apiKeyId: input.apiKeyId
+          }
+        }
+      });
     }
+
+    return result;
   });
 }
 

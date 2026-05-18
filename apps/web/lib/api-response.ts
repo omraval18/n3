@@ -6,6 +6,7 @@ type ErrorCode =
   | "internal_error"
   | "invalid_api_key"
   | "not_found"
+  | "payload_too_large"
   | "unauthorized";
 
 type ErrorBody = {

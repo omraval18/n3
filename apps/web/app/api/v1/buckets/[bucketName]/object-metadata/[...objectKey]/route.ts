@@ -1,21 +1,22 @@
 import { createRequestId, jsonData, jsonError } from "@/lib/api-response";
 import {
+  parseJsonBody,
+  parseValidatedBucketName,
+  parseValidatedObjectKey
+} from "@/lib/server/api-input";
+import {
   getObjectMetadata,
   updateObjectMetadata
 } from "@/lib/server/objects";
-import { requireProjectContext } from "@/lib/server/request-context";
-import { objectKeySchema, updateObjectMetadataSchema } from "@repo/validation";
-
-function parseObjectKey(segments: string[]) {
-  return objectKeySchema.parse(segments.join("/"));
-}
+import { requireApiKeyProjectContext } from "@/lib/server/request-context";
+import { updateObjectMetadataSchema } from "@repo/validation";
 
 export async function GET(
   request: Request,
   context: { params: Promise<{ bucketName: string; objectKey: string[] }> }
 ) {
   const requestId = createRequestId();
-  const projectContext = await requireProjectContext(request, "objects:read");
+  const projectContext = await requireApiKeyProjectContext(request, "objects:read");
 
   if (!projectContext) {
     return jsonError(
@@ -30,10 +31,21 @@ export async function GET(
 
   try {
     const params = await context.params;
+    const bucketName = parseValidatedBucketName(params.bucketName);
+    const objectKey = parseValidatedObjectKey(params.objectKey);
+
+    if (!bucketName.ok) {
+      return jsonError({ code: bucketName.code, message: bucketName.message, requestId }, 400);
+    }
+
+    if (!objectKey.ok) {
+      return jsonError({ code: objectKey.code, message: objectKey.message, requestId }, 400);
+    }
+
     const object = await getObjectMetadata({
       projectId: projectContext.project.id,
-      bucketName: params.bucketName,
-      objectKey: parseObjectKey(params.objectKey)
+      bucketName: bucketName.value,
+      objectKey: objectKey.value
     });
 
     return jsonData({ object });
@@ -50,7 +62,7 @@ export async function PATCH(
   context: { params: Promise<{ bucketName: string; objectKey: string[] }> }
 ) {
   const requestId = createRequestId();
-  const projectContext = await requireProjectContext(request, "objects:write");
+  const projectContext = await requireApiKeyProjectContext(request, "objects:write");
 
   if (!projectContext) {
     return jsonError(
@@ -63,7 +75,13 @@ export async function PATCH(
     return jsonError({ code: "forbidden", message: "Not allowed.", requestId }, 403);
   }
 
-  const payload = updateObjectMetadataSchema.safeParse(await request.json());
+  const body = await parseJsonBody(request);
+
+  if (!body.ok) {
+    return jsonError({ code: body.code, message: body.message, requestId }, 400);
+  }
+
+  const payload = updateObjectMetadataSchema.safeParse(body.value);
 
   if (!payload.success) {
     return jsonError(
@@ -74,11 +92,26 @@ export async function PATCH(
 
   try {
     const params = await context.params;
+    const bucketName = parseValidatedBucketName(params.bucketName);
+    const objectKey = parseValidatedObjectKey(params.objectKey);
+
+    if (!bucketName.ok) {
+      return jsonError({ code: bucketName.code, message: bucketName.message, requestId }, 400);
+    }
+
+    if (!objectKey.ok) {
+      return jsonError({ code: objectKey.code, message: objectKey.message, requestId }, 400);
+    }
+
     const object = await updateObjectMetadata({
       projectId: projectContext.project.id,
-      bucketName: params.bucketName,
-      objectKey: parseObjectKey(params.objectKey),
-      metadata: payload.data.metadata
+      bucketName: bucketName.value,
+      objectKey: objectKey.value,
+      metadata: payload.data.metadata,
+      actor: {
+        type: "API_KEY",
+        id: projectContext.apiKey.id
+      }
     });
 
     return jsonData({ object });

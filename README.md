@@ -1,159 +1,101 @@
-# Turborepo starter
+# N3
 
-This Turborepo starter is maintained by the Turborepo core team.
+N3 is a v1 S3-shaped blob storage platform. It exposes a custom REST API under
+`/api/v1`, a dashboard backed by Better Auth sessions, a local filesystem storage
+adapter, and a typed SDK package.
 
-## Using this example
+## Requirements
 
-Run the following command:
+- Node.js 18 or newer
+- pnpm 9
+- PostgreSQL-compatible database
 
-```sh
-npx create-turbo@latest
-```
+## Local Setup
 
-## What's inside?
-
-This Turborepo includes the following packages/apps:
-
-### Apps and Packages
-
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `eslint-config-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
-
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
-
-### Utilities
-
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
+1. Install dependencies.
 
 ```sh
-cd my-turborepo
-turbo build
+pnpm install
 ```
 
-Without global `turbo`, use your package manager:
+2. Create `.env` from the example and fill in real values.
 
 ```sh
-cd my-turborepo
-npx turbo build
-pnpm dlx turbo build
-pnpm exec turbo build
+cp .env.example .env
 ```
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
+3. Apply the database schema.
 
 ```sh
-turbo build --filter=docs
+pnpm --filter @repo/database db:migrate:dev
 ```
 
-Without global `turbo`:
+4. Start the web app.
 
 ```sh
-npx turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
+pnpm --filter web dev
 ```
 
-### Develop
+The dashboard runs at `http://localhost:3000`.
 
-To develop all apps and packages, run the following command:
+## Environment
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
+`POSTGRES_URL` is required for Prisma and Better Auth persistence.
+
+`BETTER_AUTH_SECRET` must be a strong secret for non-throwaway local work and all
+deployments.
+
+`BETTER_AUTH_URL` should match the externally visible web URL, for example
+`http://localhost:3000` locally.
+
+`N3_STORAGE_ROOT` optionally overrides the local blob storage directory.
+
+`N3_MAX_OBJECT_SIZE_BYTES` optionally sets the v1 object upload limit. The
+default is 10 MiB.
+
+## Auth Model
+
+Dashboard endpoints use Better Auth browser sessions under `/api/dashboard`.
+
+Machine API endpoints under `/api/v1` require product API keys using:
+
+```text
+x-n3-access-key-id: n3_live_...
+x-n3-secret-access-key: n3s_...
+```
+
+Dashboard cookies are not sufficient for `/api/v1` object or bucket APIs.
+
+## V1 API Smoke Flow
+
+After signing up in the dashboard, create an API key and use the one-time secret
+with the SDK or `curl`.
 
 ```sh
-cd my-turborepo
-turbo dev
+curl -X POST http://localhost:3000/api/v1/buckets \
+  -H "content-type: application/json" \
+  -H "x-n3-access-key-id: $N3_ACCESS_KEY_ID" \
+  -H "x-n3-secret-access-key: $N3_SECRET_ACCESS_KEY" \
+  --data '{"name":"photos"}'
+
+curl -X PUT http://localhost:3000/api/v1/buckets/photos/objects/hello.txt \
+  -H "content-type: text/plain" \
+  -H "x-n3-access-key-id: $N3_ACCESS_KEY_ID" \
+  -H "x-n3-secret-access-key: $N3_SECRET_ACCESS_KEY" \
+  --data 'hello storage'
+
+curl http://localhost:3000/api/v1/buckets/photos/objects/hello.txt \
+  -H "x-n3-access-key-id: $N3_ACCESS_KEY_ID" \
+  -H "x-n3-secret-access-key: $N3_SECRET_ACCESS_KEY"
 ```
 
-Without global `turbo`, use your package manager:
+## Verification
+
+Before claiming a change is ready, run:
 
 ```sh
-cd my-turborepo
-npx turbo dev
-pnpm exec turbo dev
-pnpm exec turbo dev
+pnpm lint
+pnpm check-types
+pnpm test
+pnpm build
 ```
-
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo dev --filter=web
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-pnpm exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-pnpm exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)

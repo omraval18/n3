@@ -1,6 +1,7 @@
 import { createRequestId, jsonData, jsonError } from "@/lib/api-response";
+import { parseValidatedBucketName } from "@/lib/server/api-input";
 import { listObjects } from "@/lib/server/objects";
-import { requireProjectContext } from "@/lib/server/request-context";
+import { requireApiKeyProjectContext } from "@/lib/server/request-context";
 import { listObjectsQuerySchema } from "@repo/validation";
 
 export async function GET(
@@ -8,7 +9,7 @@ export async function GET(
   context: { params: Promise<{ bucketName: string }> }
 ) {
   const requestId = createRequestId();
-  const projectContext = await requireProjectContext(request, "objects:read");
+  const projectContext = await requireApiKeyProjectContext(request, "objects:read");
 
   if (!projectContext) {
     return jsonError(
@@ -32,10 +33,16 @@ export async function GET(
     );
   }
 
+  const params = parseValidatedBucketName((await context.params).bucketName);
+
+  if (!params.ok) {
+    return jsonError({ code: params.code, message: params.message, requestId }, 400);
+  }
+
   try {
     const objects = await listObjects({
       projectId: projectContext.project.id,
-      bucketName: (await context.params).bucketName,
+      bucketName: params.value,
       prefix: query.data.prefix,
       limit: query.data.limit
     });

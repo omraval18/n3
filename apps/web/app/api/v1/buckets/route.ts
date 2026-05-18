@@ -1,11 +1,12 @@
 import { createRequestId, jsonData, jsonError } from "@/lib/api-response";
+import { parseJsonBody } from "@/lib/server/api-input";
 import { createBucket, listBuckets, serializeBucket } from "@/lib/server/buckets";
-import { requireProjectContext } from "@/lib/server/request-context";
+import { requireApiKeyProjectContext } from "@/lib/server/request-context";
 import { createBucketSchema } from "@repo/validation";
 
 export async function GET(request: Request) {
   const requestId = createRequestId();
-  const context = await requireProjectContext(request, "buckets:read");
+  const context = await requireApiKeyProjectContext(request, "buckets:read");
 
   if (!context) {
     return jsonError(
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const requestId = createRequestId();
-  const context = await requireProjectContext(request, "buckets:write");
+  const context = await requireApiKeyProjectContext(request, "buckets:write");
 
   if (!context) {
     return jsonError(
@@ -40,7 +41,13 @@ export async function POST(request: Request) {
     return jsonError({ code: "forbidden", message: "Not allowed.", requestId }, 403);
   }
 
-  const payload = createBucketSchema.safeParse(await request.json());
+  const body = await parseJsonBody(request);
+
+  if (!body.ok) {
+    return jsonError({ code: body.code, message: body.message, requestId }, 400);
+  }
+
+  const payload = createBucketSchema.safeParse(body.value);
 
   if (!payload.success) {
     return jsonError(

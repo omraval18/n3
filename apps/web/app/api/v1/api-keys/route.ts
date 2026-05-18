@@ -1,4 +1,5 @@
 import { createRequestId, jsonData, jsonError } from "@/lib/api-response";
+import { parseJsonBody } from "@/lib/server/api-input";
 import {
   createApiKey,
   listApiKeys,
@@ -36,7 +37,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const payload = createApiKeySchema.safeParse(await request.json());
+  const body = await parseJsonBody(request);
+
+  if (!body.ok) {
+    return jsonError({ code: body.code, message: body.message, requestId }, 400);
+  }
+
+  const payload = createApiKeySchema.safeParse(body.value);
 
   if (!payload.success) {
     return jsonError(
@@ -48,7 +55,8 @@ export async function POST(request: Request) {
   const result = await createApiKey({
     projectId: context.project.id,
     name: payload.data.name,
-    scopes: payload.data.scopes
+    scopes: payload.data.scopes,
+    actorUserId: context.user.id
   });
 
   return jsonData(

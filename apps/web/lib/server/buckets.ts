@@ -13,6 +13,30 @@ export async function listBuckets(projectId: string) {
 }
 
 export async function createBucket(projectId: string, name: string) {
+  const existing = await prisma.bucket.findFirst({
+    where: {
+      projectId,
+      name
+    }
+  });
+
+  if (existing) {
+    if (!existing.deletedAt) {
+      const error = new Error("Bucket already exists.");
+      Object.assign(error, { code: "P2002" });
+      throw error;
+    }
+
+    return prisma.bucket.update({
+      where: {
+        id: existing.id
+      },
+      data: {
+        deletedAt: null
+      }
+    });
+  }
+
   return prisma.bucket.create({
     data: {
       projectId,
@@ -49,9 +73,12 @@ export async function deleteBucket(projectId: string, name: string) {
     return { deleted: false, reason: "not_empty" as const };
   }
 
-  await prisma.bucket.delete({
+  await prisma.bucket.update({
     where: {
       id: bucket.id
+    },
+    data: {
+      deletedAt: new Date()
     }
   });
 

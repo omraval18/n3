@@ -20,6 +20,7 @@ type ApiKeyActor = {
 };
 
 export type RequestProjectContext = SessionActor | ApiKeyActor;
+type ApiKeyScope = "buckets:read" | "buckets:write" | "objects:read" | "objects:write" | "objects:delete";
 
 export async function requireSessionProject(request: Request) {
   const session = await auth.api.getSession({
@@ -44,7 +45,7 @@ export async function requireSessionProject(request: Request) {
 
 export async function requireProjectContext(
   request: Request,
-  scope?: "buckets:read" | "buckets:write" | "objects:read" | "objects:write" | "objects:delete"
+  scope?: ApiKeyScope
 ) {
   const sessionContext = await requireSessionProject(request);
 
@@ -52,6 +53,24 @@ export async function requireProjectContext(
     return sessionContext;
   }
 
+  const apiKey = await authenticateApiKey(request.headers);
+
+  if (!apiKey) {
+    return null;
+  }
+
+  if (scope && !apiKeyHasScope(apiKey, scope)) {
+    return "forbidden" as const;
+  }
+
+  return {
+    type: "api_key" as const,
+    apiKey,
+    project: apiKey.project
+  };
+}
+
+export async function requireApiKeyProjectContext(request: Request, scope?: ApiKeyScope) {
   const apiKey = await authenticateApiKey(request.headers);
 
   if (!apiKey) {

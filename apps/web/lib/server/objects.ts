@@ -5,7 +5,13 @@ import {
 } from "@repo/database";
 import { StorageObjectNotFoundError } from "@repo/storage-core";
 import type { StorageBody } from "@repo/storage-core";
+import { enforceMaxObjectSize } from "./object-body";
 import { storageAdapter } from "./storage-adapter";
+
+type MutationActor = {
+  type: "USER" | "API_KEY";
+  id?: string;
+};
 
 export async function listObjects(input: {
   projectId: string;
@@ -39,13 +45,13 @@ export async function putObject(input: {
   body: StorageBody;
   contentType: string;
   metadata: Record<string, string>;
+  actor: MutationActor;
 }) {
   const bucket = await getBucketOrThrow(input.projectId, input.bucketName);
   const existingObject = await prisma.storageObject.findFirst({
     where: {
       bucketId: bucket.id,
-      key: input.objectKey,
-      deletedAt: null
+      key: input.objectKey
     }
   });
 
@@ -55,7 +61,7 @@ export async function putObject(input: {
     projectId: input.projectId,
     bucketId: bucket.id,
     objectVersionId,
-    body: input.body
+    body: enforceMaxObjectSize(input.body)
   });
 
   const now = new Date();
@@ -89,7 +95,7 @@ export async function putObject(input: {
       }
     });
 
-    return tx.storageObject.update({
+    const updated = await tx.storageObject.update({
       where: { id: storageObject.id },
       data: {
         currentVersionId: objectVersionId,
@@ -100,6 +106,23 @@ export async function putObject(input: {
         currentVersion: true
       }
     });
+
+    await tx.objectEvent.create({
+      data: {
+        projectId: input.projectId,
+        bucketId: bucket.id,
+        objectId: storageObject.id,
+        actorType: input.actor.type,
+        actorId: input.actor.id,
+        eventType: existingObject?.deletedAt ? "OBJECT_CREATED" : existingObject ? "OBJECT_UPDATED" : "OBJECT_CREATED",
+        details: {
+          key: input.objectKey,
+          versionId: objectVersionId
+        }
+      }
+    });
+
+    return updated;
   });
 
   return serializeObjectSummary(object);
@@ -149,6 +172,7 @@ export async function deleteObject(input: {
   projectId: string;
   bucketName: string;
   objectKey: string;
+  actor: MutationActor;
 }) {
   const object = await getCurrentObject(input.projectId, input.bucketName, input.objectKey);
   const currentVersion = object.currentVersion;
@@ -166,13 +190,30 @@ export async function deleteObject(input: {
   await prisma.$transaction(async (tx) => {
     await tx.storageObject.update({
       where: { id: object.id },
-      data: { currentVersionId: null }
+      data: {
+        currentVersionId: null,
+        deletedAt: new Date()
+      }
     });
-    await tx.objectVersion.deleteMany({
-      where: { objectId: object.id }
+    await tx.objectVersion.update({
+      where: { id: currentVersion.id },
+      data: {
+        deletedAt: new Date()
+      }
     });
-    await tx.storageObject.delete({
-      where: { id: object.id }
+    await tx.objectEvent.create({
+      data: {
+        projectId: input.projectId,
+        bucketId: object.bucketId,
+        objectId: object.id,
+        actorType: input.actor.type,
+        actorId: input.actor.id,
+        eventType: "OBJECT_DELETED",
+        details: {
+          key: input.objectKey,
+          versionId: currentVersion.id
+        }
+      }
     });
   });
 }
@@ -192,6 +233,7 @@ export async function updateObjectMetadata(input: {
   bucketName: string;
   objectKey: string;
   metadata: Record<string, string>;
+  actor: MutationActor;
 }) {
   const object = await getCurrentObject(input.projectId, input.bucketName, input.objectKey);
   const currentVersion = object.currentVersion;
@@ -200,11 +242,28 @@ export async function updateObjectMetadata(input: {
     throw new StorageObjectNotFoundError(object.key);
   }
 
-  await prisma.objectVersion.update({
-    where: { id: currentVersion.id },
-    data: {
-      metadata: input.metadata
-    }
+  await prisma.$transaction(async (tx) => {
+    await tx.objectVersion.update({
+      where: { id: currentVersion.id },
+      data: {
+        metadata: input.metadata
+      }
+    });
+
+    await tx.objectEvent.create({
+      data: {
+        projectId: input.projectId,
+        bucketId: object.bucketId,
+        objectId: object.id,
+        actorType: input.actor.type,
+        actorId: input.actor.id,
+        eventType: "OBJECT_METADATA_UPDATED",
+        details: {
+          key: input.objectKey,
+          versionId: currentVersion.id
+        }
+      }
+    });
   });
 
   return getObjectMetadata(input);

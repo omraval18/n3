@@ -1,14 +1,14 @@
 import { createRequestId, jsonData, jsonError } from "@/lib/api-response";
+import { parseValidatedBucketName } from "@/lib/server/api-input";
 import { deleteBucket, getBucket, serializeBucket } from "@/lib/server/buckets";
-import { requireProjectContext } from "@/lib/server/request-context";
-import { bucketNameSchema } from "@repo/validation";
+import { requireApiKeyProjectContext } from "@/lib/server/request-context";
 
 export async function GET(
   request: Request,
   context: { params: Promise<{ bucketName: string }> }
 ) {
   const requestId = createRequestId();
-  const projectContext = await requireProjectContext(request, "buckets:read");
+  const projectContext = await requireApiKeyProjectContext(request, "buckets:read");
 
   if (!projectContext) {
     return jsonError(
@@ -21,16 +21,13 @@ export async function GET(
     return jsonError({ code: "forbidden", message: "Not allowed.", requestId }, 403);
   }
 
-  const params = bucketNameSchema.safeParse((await context.params).bucketName);
+  const params = parseValidatedBucketName((await context.params).bucketName);
 
-  if (!params.success) {
-    return jsonError(
-      { code: "bad_request", message: params.error.issues[0]?.message ?? "Invalid bucket.", requestId },
-      400
-    );
+  if (!params.ok) {
+    return jsonError({ code: params.code, message: params.message, requestId }, 400);
   }
 
-  const bucket = await getBucket(projectContext.project.id, params.data);
+  const bucket = await getBucket(projectContext.project.id, params.value);
 
   if (!bucket) {
     return jsonError(
@@ -47,7 +44,7 @@ export async function DELETE(
   context: { params: Promise<{ bucketName: string }> }
 ) {
   const requestId = createRequestId();
-  const projectContext = await requireProjectContext(request, "buckets:write");
+  const projectContext = await requireApiKeyProjectContext(request, "buckets:write");
 
   if (!projectContext) {
     return jsonError(
@@ -60,16 +57,13 @@ export async function DELETE(
     return jsonError({ code: "forbidden", message: "Not allowed.", requestId }, 403);
   }
 
-  const params = bucketNameSchema.safeParse((await context.params).bucketName);
+  const params = parseValidatedBucketName((await context.params).bucketName);
 
-  if (!params.success) {
-    return jsonError(
-      { code: "bad_request", message: params.error.issues[0]?.message ?? "Invalid bucket.", requestId },
-      400
-    );
+  if (!params.ok) {
+    return jsonError({ code: params.code, message: params.message, requestId }, 400);
   }
 
-  const result = await deleteBucket(projectContext.project.id, params.data);
+  const result = await deleteBucket(projectContext.project.id, params.value);
 
   if (!result.deleted && result.reason === "not_found") {
     return jsonError(
